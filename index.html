@@ -1,0 +1,181 @@
+<!doctype html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>جدولي – Jadwali</title>
+<meta name="description" content="أداة لتخطيط الجدول الجامعي واكتشاف التعارضات قبل التسجيل">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Tajawal:wght@400;500;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+
+<header class="topbar">
+  <div class="topbar-in">
+    <!-- ضع شعار جامعة الباحة الرسمي في: assets/logo.png (يظهر تلقائيًا عند وجوده) -->
+    <img id="logo" class="logo" src="assets/logo.png" alt="شعار جامعة الباحة" hidden>
+    <div class="brand">
+      <span class="brand-name">جدولي</span>
+      <span class="brand-en">Jadwali</span>
+    </div>
+    <div class="topbar-actions" id="topActions" hidden>
+      <button class="btn btn-ghost btn-sm" id="btnHome" type="button">الرئيسية</button>
+      <button class="btn btn-danger-ghost btn-sm" id="btnReset" type="button">مسح الجدول والبدء من جديد</button>
+    </div>
+  </div>
+</header>
+
+<main>
+  <!-- ============ الترحيب ============ -->
+  <section id="view-welcome" class="welcome">
+    <img id="welcomeLogo" class="welcome-logo" src="assets/logo.png" alt="شعار جامعة الباحة" hidden>
+    <h1>أهلًا بك في جدولي</h1>
+    <p class="lead"><strong>لأن ترتيب جدولك الجامعي يستحق أن يكون أسهل!</strong></p>
+    <p class="lead">«جدولي» مبادرة طلابية تهدف إلى تسهيل إنشاء الجداول الجامعية، واختيار المواد والشعب المناسبة، وتكوين جداول متوافقة مع أوقاتك، واكتشاف التعارضات قبل التسجيل.</p>
+    <p class="tagline">رتّب موادك، كوّن جدولك، ووفّر وقتك.</p>
+    <p class="byline">⸻<br>تطوير وتصميم: أسامة الغامدي<br>طالب هندسة حاسب – جامعة الباحة<br><small>ليس موقعًا رسميًا للجامعة</small></p>
+
+    <div class="choices">
+      <article class="card choice">
+        <h2>الإدخال اليدوي</h2>
+        <p>أدخل بيانات المواد والشعب بنفسك وأنشئ جدولك مباشرة، دون الحاجة إلى رفع أي ملف.</p>
+        <button class="btn btn-primary" id="goManual" type="button">إنشاء جدول يدويًا</button>
+      </article>
+      <article class="card choice">
+        <h2>رفع ملف الجامعة</h2>
+        <p>ارفع ملف الجدول الجامعي ودع الموقع يستخرج الأقسام والمواد والشعب تلقائيًا.</p>
+        <button class="btn btn-primary" id="goUpload" type="button">رفع ملف PDF أو Excel</button>
+        <p class="note">للحصول على نتائج أكثر دقة، يُفضّل رفع ملف Excel، فقد تختلف دقة استخراج البيانات من ملفات PDF حسب جودة الملف وتنسيقه.</p>
+      </article>
+    </div>
+    <p class="privacy">تُعالَج الملفات داخل متصفحك فقط ولا تُرسل إلى أي خادم. هذا الموقع أداة تخطيط، ولا يقوم بالتسجيل الفعلي في نظام الجامعة.</p>
+  </section>
+
+  <!-- ============ المخطِّط ============ -->
+  <section id="view-planner" hidden>
+    <div class="planner">
+      <aside class="panel card" id="panel">
+        <div class="method">
+          <div class="method-title">طريقة إضافة المواد</div>
+          <div class="seg" role="tablist">
+            <button type="button" role="tab" id="tabManual" class="seg-btn">إدخال يدوي</button>
+            <button type="button" role="tab" id="tabFile" class="seg-btn">من ملف الجامعة</button>
+            <button type="button" role="tab" id="tabGen" class="seg-btn">تكوين جداول</button>
+          </div>
+        </div>
+
+        <!-- يدوي -->
+        <div id="paneManual">
+          <h2 id="manualTitle" class="pane-title">إضافة مادة</h2>
+          <form id="manualForm" autocomplete="off" novalidate>
+            <div class="field">
+              <label for="fName">اسم المقرر <b class="req">*</b></label>
+              <input id="fName" type="text" placeholder="مثال: الخوارزميات وتراكيب البيانات">
+            </div>
+            <div class="row2">
+              <div class="field"><label for="fCode">رمز المقرر</label><input id="fCode" type="text" dir="ltr" placeholder="CENG1521"></div>
+              <div class="field"><label for="fHours">عدد الساعات</label><input id="fHours" type="number" min="0" max="30" step="1" inputmode="numeric" placeholder="3"></div>
+            </div>
+            <div class="row2">
+              <div class="field"><label for="fGroup">رقم الشعبة</label><input id="fGroup" type="text" dir="ltr" placeholder="1"></div>
+              <div class="field"><label for="fCrn">CRN <span class="opt">(اختياري)</span></label><input id="fCrn" type="text" dir="ltr" inputmode="numeric" placeholder="12345"></div>
+            </div>
+            <div class="row2">
+              <div class="field"><label for="fDoctor">الدكتور <span class="opt">(اختياري)</span></label><input id="fDoctor" type="text"></div>
+              <div class="field"><label for="fDept">القسم / الكلية <span class="opt">(اختياري)</span></label><input id="fDept" type="text"></div>
+            </div>
+
+            <div class="field">
+              <label>المواعيد <b class="req">*</b></label>
+              <div id="meetRows"></div>
+              <button type="button" class="btn btn-ghost btn-sm" id="addMeetRow">+ موعد بوقت مختلف</button>
+              <p class="hint">اختر كل الأيام التي تُعقد فيها المحاضرة بالوقت نفسه. إن اختلف الوقت من يوم لآخر فأضف موعدًا آخر.</p>
+            </div>
+
+            <label class="check" id="altRow"><input type="checkbox" id="fAlt"> <span>أضفها كخيار بديل لتكوين الجداول (لا تدخل جدولي مباشرة، ويختار الموقع أنسب شعبة لكل مقرر)</span></label>
+
+            <p class="form-error" id="manualError" role="alert" hidden></p>
+            <div class="actions">
+              <button class="btn btn-primary" id="manualSubmit" type="submit">إضافة المادة</button>
+              <button class="btn btn-ghost" id="manualCancel" type="button" hidden>إلغاء التعديل</button>
+            </div>
+          </form>
+        </div>
+
+        <!-- ملف -->
+        <div id="paneFile" hidden>
+          <div id="fileUpload">
+            <h2 class="pane-title">رفع ملف الجامعة</h2>
+            <label class="drop" id="drop" for="fileInput">
+              <span class="drop-icon" aria-hidden="true">⇪</span>
+              <span class="drop-main">اضغط لاختيار الملف أو اسحبه هنا</span>
+              <span class="drop-sub">PDF أو Excel (XLSX)</span>
+            </label>
+            <input id="fileInput" type="file" accept=".pdf,.xlsx,.xls,.xlsm,application/pdf,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" hidden>
+            <p class="note">للحصول على نتائج أكثر دقة، يُفضّل رفع ملف Excel، فقد تختلف دقة استخراج البيانات من ملفات PDF حسب جودة الملف وتنسيقه.</p>
+            <div id="uploadStatus" class="status" role="status" aria-live="polite" hidden></div>
+            <button type="button" class="btn btn-ghost btn-sm" id="uploadBack" hidden>رجوع إلى المقررات</button>
+          </div>
+
+          <div id="fileBrowse" hidden></div>
+        </div>
+
+        <!-- تكوين الجداول -->
+        <div id="paneGen" hidden></div>
+      </aside>
+
+      <section class="main-col">
+        <div class="card" id="genCard" hidden>
+          <div class="card-head">
+            <h2>جداولك المقترحة</h2>
+            <div class="chips" id="genChips"></div>
+          </div>
+          <div id="genResults"></div>
+        </div>
+        <div class="card" id="scheduleCard">
+          <div class="print-head"><img class="print-logo" src="assets/logo.png" alt="" onerror="this.remove()"><span>جدولي – Jadwali</span></div>
+          <div class="card-head">
+            <h2>جدولي الأسبوعي</h2>
+            <div class="chips" id="statChips"></div>
+          </div>
+          <div id="conflictBanner" hidden></div>
+          <div class="wk-scroll"><div id="weekGrid"></div></div>
+          <p class="empty" id="emptyNote">لم تضف أي مادة بعد. أضف مادة وستظهر هنا مباشرة.</p>
+          <p class="dhikr-print">سبحان الله وبحمده، سبحان الله العظيم · أستغفر الله وأتوب إليه · اللهم صلِّ وسلِّم على نبينا محمد</p>
+        </div>
+      </section>
+    </div>
+
+    <div class="card summary" id="summaryCard">
+      <div class="print-head"><img class="print-logo" src="assets/logo.png" alt="" onerror="this.remove()"><span>جدولي – Jadwali</span></div>
+      <div class="card-head">
+        <h2>ملخص جدولي</h2>
+        <div class="chips" id="sumChips"></div>
+      </div>
+      <div id="summaryBody"></div>
+      <div class="actions sum-actions">
+        <button class="btn btn-primary" type="button" id="btnCopyAll">نسخ جميع أرقام CRN</button>
+        <button class="btn btn-ghost" type="button" id="btnPng">حفظ الجدول كصورة</button>
+        <button class="btn btn-ghost" type="button" id="btnSchedulePdf">حفظ الجدول PDF</button>
+        <button class="btn btn-ghost" type="button" id="btnPdf">تنزيل الملخص PDF</button>
+      </div>
+      <p class="dhikr-print">سبحان الله وبحمده، سبحان الله العظيم · أستغفر الله وأتوب إليه · اللهم صلِّ وسلِّم على نبينا محمد</p>
+      <p class="hint">يمكنك أيضًا تصوير هذا الملخص مباشرة من الشاشة. تنزيل PDF اختياري وليس شرطًا.</p>
+    </div>
+  </section>
+</main>
+
+<footer class="foot">
+  <p class="dhikr">سبحان الله وبحمده، سبحان الله العظيم · أستغفر الله وأتوب إليه · اللهم صلِّ وسلِّم على نبينا محمد</p>جدولي – أداة تخطيط فقط. تأكد دائمًا من بيانات التسجيل الرسمية في نظام الجامعة.</footer>
+
+<div id="modalRoot"></div>
+<div id="toast" class="toast" role="status" aria-live="polite" hidden></div>
+
+<script src="assets/logo-data.js"></script>
+<script src="js/core.js"></script>
+<script src="js/xlsx-reader.js"></script>
+<script src="js/app.js"></script>
+</body>
+</html>
