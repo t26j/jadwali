@@ -372,9 +372,24 @@
     if (progress != null) box.append(el('div', { class: 'bar' }, el('i', { style: 'width:' + Math.round(progress * 100) + '%' })));
   }
 
+  // قراءة الملفات بتوافق أوسع مع Safari على iPhone.
+  // بعض إصدارات Safari لا توفر Blob/File.arrayBuffer() بشكل موثوق.
+  function readFileAsArrayBuffer(file) {
+    if (file && typeof file.arrayBuffer === 'function') {
+      return file.arrayBuffer();
+    }
+    return new Promise((resolve, reject) => {
+      const reader = new FileReader();
+      reader.onload = () => resolve(reader.result);
+      reader.onerror = () => reject(reader.error || new Error('تعذّرت قراءة الملف من الجهاز.'));
+      reader.onabort = () => reject(new Error('تم إلغاء قراءة الملف.'));
+      reader.readAsArrayBuffer(file);
+    });
+  }
+
   async function readPdf(file) {
     const pdfjs = await ensurePdfLib();
-    const data = new Uint8Array(await file.arrayBuffer());
+    const data = new Uint8Array(await readFileAsArrayBuffer(file));
     const doc = await pdfjs.getDocument({ data, useSystemFonts: true, verbosity: 0 }).promise;
     const pages = [];
     for (let p = 1; p <= doc.numPages; p++) {
@@ -398,7 +413,7 @@
   }
 
   async function readExcel(file) {
-    const buf = new Uint8Array(await file.arrayBuffer());
+    const buf = new Uint8Array(await readFileAsArrayBuffer(file));
     const isZip = buf[0] === 0x50 && buf[1] === 0x4b;
     let sheets;
     if (isZip) {
