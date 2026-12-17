@@ -2,7 +2,6 @@
 (function () {
   'use strict';
 
-  // أهم سبب لخطأ "undefined is not a function (near '...t of e...')":
   // Safari لا يدعم القراءة من ReadableStream بـ for await ... of
   if (typeof ReadableStream !== 'undefined' && !ReadableStream.prototype[Symbol.asyncIterator]) {
     ReadableStream.prototype.values = function (opts) {
