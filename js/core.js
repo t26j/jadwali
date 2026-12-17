@@ -973,99 +973,6 @@
     return { results: ranked.slice(0, limit), total: found.length, truncated };
   }
 
-  /* ============ استيراد «جدول الطالب» من بوابة الجامعة (نص منسوخ) ============ */
-  function portalDay(tok) {
-    const k = searchKey(tok);
-    for (const d of DAYS) if (searchKey(d.name) === k) return d.id;
-    if (k === 'الاثنين' || k === 'الإثنين' || k === 'الاتنين') return 1;
-    return null;
-  }
-
-  /** يحوّل نص جدول الطالب المنسوخ من البوابة إلى سجلات: {day,start,end,crn,code,group,type,name,hours,building,room}. */
-  function parsePortalSchedule(text) {
-    let toks = String(text == null ? '' : text)
-      .split(/[\t\n\r]+/)
-      .map((t) => cleanText(t))
-      .filter(Boolean);
-    // دمج رموز المقرر المقسومة مثل "CENG-" + "1528"
-    const merged = [];
-    for (let i = 0; i < toks.length; i++) {
-      if (/^[A-Za-z]{2,}\s*-$/.test(toks[i]) && /^\d{3,}$/.test(toks[i + 1] || '')) {
-        merged.push(toks[i].replace(/\s+/g, '') + toks[i + 1]);
-        i++;
-      } else merged.push(toks[i]);
-    }
-    toks = merged;
-    const isTime = (t) => /^\d{1,2}:\d{2}(:\d{2})?$/.test(toWesternDigits(t || ''));
-    const records = [];
-    let day = null;
-    let i = 0;
-    while (i < toks.length) {
-      const t = toks[i];
-      const d = portalDay(t);
-      if (d != null) { day = d; i++; continue; }
-      if (isTime(t) && isTime(toks[i + 1])) {
-        const start = parseSingleTime(toWesternDigits(t).slice(0, 5));
-        const end = parseSingleTime(toWesternDigits(toks[i + 1]).slice(0, 5));
-        let j = i + 2;
-        const cells = [];
-        while (j < toks.length && portalDay(toks[j]) == null && !(isTime(toks[j]) && isTime(toks[j + 1]))) cells.push(toks[j++]);
-        i = j;
-        const ci = cells.findIndex((c) => /^[A-Za-z]{2,}-?\d{3,}$/.test(c));
-        const crnCell = cells.find((c) => /^\d{4,7}$/.test(toWesternDigits(c)));
-        if (day == null || start == null || end == null || end <= start || ci < 0 || !crnCell) continue;
-        const rest = cells.slice(ci + 1);
-        let k = 0;
-        let group = '';
-        if (/^\d{1,2}$/.test(toWesternDigits(rest[k] || ''))) group = toWesternDigits(rest[k++]);
-        let type = '';
-        if (/نظري|عملي|معمل|تمارين/.test(rest[k] || '')) type = rest[k++];
-        let name = '';
-        if (rest[k] != null && !/^\d+$/.test(toWesternDigits(rest[k]))) name = rest[k++];
-        let hours = null;
-        if (/^\d{1,2}$/.test(toWesternDigits(rest[k] || ''))) hours = Number(toWesternDigits(rest[k++]));
-        const tail = rest.slice(k);
-        records.push({
-          day, start, end,
-          crn: toWesternDigits(crnCell),
-          code: cells[ci].toUpperCase(),
-          group, type, name, hours,
-          building: tail.length > 1 ? tail[0] : '',
-          room: tail.length ? tail[tail.length - 1] : '',
-        });
-        continue;
-      }
-      i++;
-    }
-    return records;
-  }
-
-  /** يجمع سجلات البوابة حسب CRN في شعب. `lookup(crn, code)` اختياري لاستخدام الشعبة الكاملة من ملف الجامعة. */
-  function portalToSections(records, lookup) {
-    const map = new Map();
-    for (const r of records) {
-      const key = r.crn + '|' + r.code;
-      if (!map.has(key)) map.set(key, []);
-      map.get(key).push(r);
-    }
-    const out = [];
-    for (const [key, rows] of map) {
-      const f = rows[0];
-      const full = lookup && lookup(f.crn, f.code);
-      if (full) { out.push(full); continue; }
-      const meetings = rows.map((r) => ({ day: r.day, start: r.start, end: r.end, building: r.building, room: r.room, instructor: '' }))
-        .sort((a, b) => a.day - b.day || a.start - b.start);
-      out.push({
-        id: 'p:' + key, uid: 'p:' + key, source: 'portal',
-        crn: f.crn, code: f.code, name: f.name || f.code, hours: f.hours,
-        group: f.group, college: '', restrictionRaw: '', restrictions: [],
-        activity: f.type, link: '', linked: '', capacity: null, enrolled: null,
-        instructors: [], meetings,
-      });
-    }
-    return out;
-  }
-
   return {
     DAYS,
     NO_DEPT,
@@ -1094,8 +1001,6 @@
     crnList,
     timeRange,
     buildManualSection,
-    parsePortalSchedule,
-    portalToSections,
     cmpNatural,
     sectionsConflict,
     scheduleMetrics,
