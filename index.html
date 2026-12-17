@@ -32,10 +32,9 @@
   <section id="view-welcome" class="welcome">
     <img id="welcomeLogo" class="welcome-logo" src="assets/logo.png" alt="شعار جامعة الباحة" hidden>
     <h1>أهلًا بك في جدولي</h1>
-    <p class="lead"><strong>لأن ترتيب جدولك الجامعي يستحق أن يكون أسهل!</strong></p>
-    <p class="lead">«جدولي» مبادرة طلابية تهدف إلى تسهيل إنشاء الجداول الجامعية، واختيار المواد والشعب المناسبة، وتكوين جداول متوافقة مع أوقاتك، واكتشاف التعارضات قبل التسجيل.</p>
-    <p class="tagline">رتّب موادك، كوّن جدولك، ووفّر وقتك.</p>
-    <p class="byline">⸻<br>تطوير وتصميم: أسامة الغامدي<br>طالب هندسة حاسب – جامعة الباحة<br><small>ليس موقعًا رسميًا للجامعة</small></p>
+    <p class="byline">أنا طالب من كلية هندسة الحاسب من جامعة الباحة</p>
+    <p class="lead">نساعدك على ترتيب جدولك الجامعي بسهولة، واختيار المواد والشعب المناسبة لك، واكتشاف التعارضات قبل التسجيل. جهّز جدولك براحتك ووفّر وقتك.</p>
+    <p class="tagline">مبادرة طلابية لتسهيل تجربة التسجيل الجامعي.</p>
 
     <div class="choices">
       <article class="card choice">
@@ -139,6 +138,7 @@
           <div class="card-head">
             <h2>جدولي الأسبوعي</h2>
             <div class="chips" id="statChips"></div>
+            <button class="btn btn-ghost btn-sm" type="button" id="btnPortal">استيراد جدولي من بوابة الجامعة</button>
           </div>
           <div id="conflictBanner" hidden></div>
           <div class="wk-scroll"><div id="weekGrid"></div></div>
@@ -158,7 +158,6 @@
       <div class="actions sum-actions">
         <button class="btn btn-primary" type="button" id="btnCopyAll">نسخ جميع أرقام CRN</button>
         <button class="btn btn-ghost" type="button" id="btnPng">حفظ الجدول كصورة</button>
-        <button class="btn btn-ghost" type="button" id="btnSchedulePdf">حفظ الجدول PDF</button>
         <button class="btn btn-ghost" type="button" id="btnPdf">تنزيل الملخص PDF</button>
       </div>
       <p class="dhikr-print">سبحان الله وبحمده، سبحان الله العظيم · أستغفر الله وأتوب إليه · اللهم صلِّ وسلِّم على نبينا محمد</p>
@@ -170,6 +169,7 @@
 <footer class="foot">
   <p class="dhikr">سبحان الله وبحمده، سبحان الله العظيم · أستغفر الله وأتوب إليه · اللهم صلِّ وسلِّم على نبينا محمد</p>جدولي – أداة تخطيط فقط. تأكد دائمًا من بيانات التسجيل الرسمية في نظام الجامعة.</footer>
 
+<div id="uniPrint" aria-hidden="true"></div>
 <div id="modalRoot"></div>
 <div id="toast" class="toast" role="status" aria-live="polite" hidden></div>
 
@@ -178,7 +178,5 @@
 <script src="js/core.js"></script>
 <script src="js/xlsx-reader.js"></script>
 <script src="js/app.js"></script>
-  
-
 </body>
 </html>
