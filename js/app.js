@@ -26,6 +26,8 @@
     allowMismatch: false,
     genResult: null,
     genDept: null,
+    searchMode: 'course', // course | doctor (في تصفح الملف)
+    doctor: '',
     prefs: { noDays: [], minStart: '', maxEnd: '' },
   };
   let index = { courses: new Map(), depts: [] };
@@ -56,6 +58,7 @@
   function el(tag, attrs, ...kids) {
     const n = document.createElement(tag);
     if (attrs) for (const [k, v] of Object.entries(attrs)) {
+      if (k.startsWith('aria-') && typeof v === 'boolean') { n.setAttribute(k, String(v)); continue; }
       if (v == null || v === false) continue;
       if (k === 'class') n.className = v;
       else if (k === 'text') n.textContent = v;
@@ -372,24 +375,9 @@
     if (progress != null) box.append(el('div', { class: 'bar' }, el('i', { style: 'width:' + Math.round(progress * 100) + '%' })));
   }
 
-  // قراءة الملفات بتوافق أوسع مع Safari على iPhone.
-  // بعض إصدارات Safari لا توفر Blob/File.arrayBuffer() بشكل موثوق.
-  function readFileAsArrayBuffer(file) {
-    if (file && typeof file.arrayBuffer === 'function') {
-      return file.arrayBuffer();
-    }
-    return new Promise((resolve, reject) => {
-      const reader = new FileReader();
-      reader.onload = () => resolve(reader.result);
-      reader.onerror = () => reject(reader.error || new Error('تعذّرت قراءة الملف من الجهاز.'));
-      reader.onabort = () => reject(new Error('تم إلغاء قراءة الملف.'));
-      reader.readAsArrayBuffer(file);
-    });
-  }
-
   async function readPdf(file) {
     const pdfjs = await ensurePdfLib();
-    const data = new Uint8Array(await readFileAsArrayBuffer(file));
+    const data = new Uint8Array(await file.arrayBuffer());
     const doc = await pdfjs.getDocument({ data, useSystemFonts: true, verbosity: 0 }).promise;
     const pages = [];
     for (let p = 1; p <= doc.numPages; p++) {
@@ -413,7 +401,7 @@
   }
 
   async function readExcel(file) {
-    const buf = new Uint8Array(await readFileAsArrayBuffer(file));
+    const buf = new Uint8Array(await file.arrayBuffer());
     const isZip = buf[0] === 0x50 && buf[1] === 0x4b;
     let sheets;
     if (isZip) {
@@ -483,7 +471,9 @@
     const nCourses = index.courses.size;
     br.append(el('div', { class: 'loaded' },
       el('span', { text: 'تم تحميل ' + state.sections.length + ' شعبة من ' + nCourses + ' مقررًا' }),
-      el('button', { type: 'button', class: 'btn btn-ghost', onclick: () => { state.fileView = 'upload'; renderFile(); } }, 'رفع ملف آخر')));
+      el('span', { class: 'loaded-btns' },
+        el('button', { type: 'button', class: 'btn btn-ghost', onclick: exportUniversity }, 'تصدير بتصميم جدولي'),
+        el('button', { type: 'button', class: 'btn btn-ghost', onclick: () => { state.fileView = 'upload'; renderFile(); } }, 'رفع ملف آخر'))));
     if (state.notice) br.append(el('div', { class: 'note', text: state.notice, style: 'margin-bottom:8px' }));
 
     if (v === 'pickDept') return renderPickDept(br);
@@ -499,9 +489,25 @@
     br.append(el('p', { class: 'hint', text: 'يمكنك لاحقًا الانتقال إلى أي قسم آخر لإضافة مقررات مشتركة، دون فقدان ما أضفته.' }));
   }
 
+  /** الدكاترة من بيانات الملف: اسم ← شعبه (دون تخمين: الشعب بلا اسم محاضر لا تُدرج) */
+  function doctorsMap() {
+    const map = new Map();
+    for (const sec of state.sections) for (const name of sec.instructors || []) {
+      if (!name) continue;
+      if (!map.has(name)) map.set(name, { name, key: C.searchKey(name), sections: [] });
+      map.get(name).sections.push(sec);
+    }
+    return map;
+  }
+
   function renderCourses(br) {
     if (!state.browseDept || !index.depts.some((d) => d.name === state.browseDept)) state.browseDept = state.dept && index.depts.some((d) => d.name === state.dept) ? state.dept : (index.depts[0] || {}).name;
     const dep = index.depts.find((d) => d.name === state.browseDept);
+    const modeBtn = (m, label) => el('button', { type: 'button', class: 'seg-btn', 'aria-selected': state.searchMode === m, onclick: () => { state.searchMode = m; state.query = ''; state.doctor = ''; renderFile(); } }, label);
+    const mode = el('div', { class: 'seg', style: 'grid-template-columns:1fr 1fr;margin-bottom:8px' }, modeBtn('course', 'بحث بالمقرر'), modeBtn('doctor', 'بحث بالدكتور'));
+    br.append(mode);
+    if (state.searchMode === 'doctor') return renderDoctors(br);
+
     const sel = el('select', { id: 'deptSel', 'aria-label': 'القسم', onchange: (e) => { state.browseDept = e.target.value; state.query = ''; renderFile(); } },
       index.depts.map((d) => el('option', { value: d.name, selected: d.name === state.browseDept }, d.name + ' (' + d.courses.length + ')')));
     const search = el('input', { type: 'search', id: 'courseSearch', placeholder: 'ابحث باسم المقرر أو رمزه', value: state.query, 'aria-label': 'بحث', oninput: (e) => { state.query = e.target.value; fillCourseList(); } });
@@ -529,6 +535,43 @@
     fillCourseList();
   }
 
+  function renderDoctors(br) {
+    const docs = doctorsMap();
+    if (state.doctor && docs.has(state.doctor)) {
+      const d = docs.get(state.doctor);
+      br.append(el('button', { type: 'button', class: 'btn btn-ghost btn-sm back', onclick: () => { state.doctor = ''; renderFile(); } }, '→ العودة إلى الدكاترة'));
+      const byCourse = new Map();
+      for (const sec of d.sections) { if (!byCourse.has(sec.code)) byCourse.set(sec.code, []); byCourse.get(sec.code).push(sec); }
+      br.append(el('div', { class: 'sec-head' }, el('h3', { text: d.name }), el('div', { class: 'c-meta', text: d.sections.length + ' شعبة في ' + byCourse.size + ' مقرر' })));
+      const wrap = el('div', { class: 'sec-list' });
+      for (const [code, secs] of [...byCourse.entries()].sort((a, b) => C.cmpNatural(a[0], b[0]))) {
+        wrap.append(el('div', { class: 'doc-course', text: (secs[0].name || code) + ' · ' + code }));
+        secs.sort((a, b) => C.cmpNatural(a.group, b.group)).forEach((sec) => wrap.append(sectionCard(sec)));
+      }
+      br.append(wrap);
+      return;
+    }
+    const input = el('input', { type: 'search', id: 'docSearch', placeholder: 'ابحث باسم الدكتور', value: state.query, 'aria-label': 'بحث بالدكتور', oninput: (e) => { state.query = e.target.value; fill(); } });
+    br.append(el('div', { class: 'browse-bar' }, input));
+    const list = el('div', { class: 'course-list', id: 'docList' });
+    br.append(list);
+    function fill() {
+      const terms = C.searchKey(state.query).split(' ').filter(Boolean);
+      const items = [...docs.values()].filter((d) => terms.every((t) => d.key.includes(t))).sort((a, b) => a.name.localeCompare(b.name, 'ar'));
+      list.replaceChildren();
+      if (!docs.size) { list.append(el('p', { class: 'empty', text: 'لا تتوفر أسماء المحاضرين في الملف المرفوع.' })); return; }
+      if (!items.length) { list.append(el('p', { class: 'empty', text: 'لا يوجد دكتور بهذا الاسم.' })); return; }
+      for (const d of items.slice(0, 60)) {
+        const nCourses = new Set(d.sections.map((x) => x.code)).size;
+        list.append(el('button', { type: 'button', class: 'course', onclick: () => { state.doctor = d.name; renderFile(); } },
+          el('span', { class: 'c-name', text: d.name }),
+          el('span', { class: 'c-meta' }, el('span', { text: d.sections.length + ' شعبة' }), el('span', { text: nCourses + ' مقرر' }))));
+      }
+      if (items.length > 60) list.append(el('p', { class: 'hint', text: 'يوجد ' + (items.length - 60) + ' آخرون، اكتب اسمًا أدق.' }));
+    }
+    fill();
+  }
+
   function sectionCard(s, course) {
     const inSched = state.schedule.some((x) => x.uid === s.uid);
     const rinfo = C.restrictionInfo(s, state.dept);
@@ -550,7 +593,7 @@
         rinfo.status === 'mismatch' ? el('span', { class: 'badge warn', text: 'قد لا تناسب قسمك' }) : rinfo.status === 'match' ? el('span', { class: 'badge', text: 'مناسبة لقسمك' }) : null));
     }
     if (inSched) card.append(el('button', { type: 'button', class: 'btn btn-danger-ghost', onclick: () => { removeSection(s.uid); renderFile(); } }, 'مضافة ✓ — إزالة من جدولي'));
-    else card.append(el('button', { type: 'button', class: 'btn btn-primary', onclick: () => tryAdd(s, { onBack: () => { state.fileView = 'sections'; renderFile(); } }) }, 'إضافة إلى جدولي'));
+    else card.append(el('button', { type: 'button', class: 'btn btn-primary', onclick: () => tryAdd(s, { onBack: () => { if (state.searchMode !== 'doctor') state.fileView = 'sections'; renderFile(); } }) }, 'إضافة إلى جدولي'));
     return card;
   }
 
@@ -907,6 +950,84 @@
     if (state.method === 'file' && !$('paneFile').hidden && state.fileView !== 'upload') renderFile();
   }
 
+
+  /* ====================== تصدير جدول الجامعة بتصميم جدولي ====================== */
+  function timesOf(sec) {
+    const map = new Map();
+    for (const g of C.groupMeetings(sec)) {
+      const k = g.start + '-' + g.end;
+      if (!map.has(k)) map.set(k, { g, days: [] });
+      map.get(k).days.push(dayName(g.day));
+    }
+    return [...map.values()].map(({ g, days }) => days.join('، ') + '  ' + rangeText(g.start, g.end));
+  }
+  function placesOf(sec) {
+    const out = [];
+    for (const m of sec.meetings) {
+      const t = [m.building, m.room].filter(Boolean).join(' ');
+      if (t && !out.includes(t)) out.push(t);
+    }
+    return out;
+  }
+
+  function buildUniPrint(deptName) {
+    const root = $('uniPrint');
+    root.replaceChildren();
+    const courses = deptName === '__all'
+      ? [...index.courses.values()].sort((a, b) => C.cmpNatural(a.code, b.code))
+      : ((index.depts.find((d) => d.name === deptName) || { courses: [] }).courses);
+    const college = (state.sections.find((x) => x.college) || {}).college || 'جدول المقررات';
+    const logo = el('img', { class: 'print-logo', alt: '', src: window.JADWALI_LOGO || 'assets/logo.png', onerror: (e) => e.target.remove() });
+    const nSecs = courses.reduce((a, c) => a + c.sections.length, 0);
+    root.append(el('div', { class: 'up-head' }, logo,
+      el('div', { class: 'up-title' }, el('div', { class: 'up-t1', text: college }),
+        el('div', { class: 'up-t2', text: (deptName === '__all' ? 'جميع الأقسام' : deptName) + ' · ' + courses.length + ' مقرر · ' + nSecs + ' شعبة' })),
+      el('div', { class: 'up-brand', text: 'جدولي – Jadwali' })));
+    for (const c of courses) {
+      const rows = c.sections.map((sec) => {
+        const sub = [sec.restrictionRaw].filter(Boolean).join(' ؛ ');
+        return el('tr', null,
+          el('td', { class: 'n', text: sec.group || '—' }),
+          el('td', { class: 'n', text: sec.crn || '—' }),
+          el('td', { text: sec.instructors.join('، ') || '—' }),
+          el('td', { class: 'tm' }, timesOf(sec).map((t) => el('div', { text: t }))),
+          el('td', { text: placesOf(sec).join(' / ') || '—' }),
+          el('td', { class: 'n', text: sec.capacity != null ? sec.capacity + (sec.enrolled != null ? ' / ' + sec.enrolled : '') : '—' }),
+          el('td', { class: 'rs', text: sub || '—' }));
+      });
+      root.append(el('div', { class: 'up-course' },
+        el('div', { class: 'up-ch' }, el('b', { text: c.name || c.code }), el('span', { class: 'c', text: c.code }), el('span', { text: (c.hours != null ? c.hours + ' ساعات' : '') + ' · ' + c.sections.length + ' شعبة' })),
+        el('table', { class: 'up-t' },
+          el('thead', null, el('tr', null, ['الشعبة', 'CRN', 'المحاضر', 'الأيام والأوقات', 'المبنى والقاعة', 'السعة / المسجلون', 'قيود القسم'].map((h) => el('th', { text: h })))),
+          el('tbody', null, rows))));
+    }
+    root.append(el('p', { class: 'up-foot', text: 'سبحان الله وبحمده، سبحان الله العظيم · أستغفر الله وأتوب إليه · اللهم صلِّ وسلِّم على نبينا محمد' }));
+    return courses.length;
+  }
+
+  function exportUniversity() {
+    const sel = el('select', { id: 'expDept', 'aria-label': 'القسم' },
+      el('option', { value: '__all' }, 'جميع الأقسام (' + index.courses.size + ' مقرر)'),
+      index.depts.map((d) => el('option', { value: d.name, selected: d.name === (state.dept || state.browseDept) }, d.name + ' (' + d.courses.length + ')')));
+    const body = el('div', null,
+      el('p', { class: 'hint', style: 'margin-top:0', text: 'يحوّل جدول الجامعة إلى قائمة مرتبة بتصميم جدولي: لكل مقرر شعبه بأوقاتها ومحاضريها وقاعاتها وسعتها. اختر القسم ثم احفظه PDF من نافذة الطباعة.' }),
+      el('div', { class: 'field' }, el('label', { for: 'expDept', text: 'القسم' }), sel));
+    openModal('تصدير جدول الجامعة', body, [
+      { label: 'تنزيل PDF', cls: 'btn-primary', fn: () => printUniversity(sel.value) },
+      { label: 'إلغاء' },
+    ]);
+  }
+
+  function printUniversity(deptName) {
+    const n = buildUniPrint(deptName);
+    if (!n) return toast('لا توجد مقررات لهذا القسم');
+    document.body.classList.add('printing-uni');
+    const done = () => { document.body.classList.remove('printing-uni'); $('uniPrint').replaceChildren(); window.removeEventListener('afterprint', done); };
+    window.addEventListener('afterprint', done);
+    toast('اختر «حفظ بصيغة PDF» من نافذة الطباعة');
+    setTimeout(() => window.print(), 250);
+  }
+
   /* ====================== حفظ كصورة / PDF ====================== */
   function drawScheduleCanvas(logoImg) {
     const secs = state.schedule;
@@ -1017,43 +1138,6 @@
     toast('تم حفظ الصورة' + note);
   }
 
-  // ملف PDF من صفحة واحدة (A4 بالعرض) يحوي صورة الجدول نفسها، دون مكتبات خارجية
-  function jpegToPdf(jpeg, w, h) {
-    const pw = 842, ph = 595, m = 24;
-    const k = Math.min((pw - 2 * m) / w, (ph - 2 * m) / h);
-    const dw = (w * k).toFixed(2), dh = (h * k).toFixed(2);
-    const draw = `q ${dw} 0 0 ${dh} ${((pw - w * k) / 2).toFixed(2)} ${((ph - h * k) / 2).toFixed(2)} cm /Im Do Q`;
-    const parts = [], offsets = [];
-    let size = 0;
-    const add = (x) => { const bytes = typeof x === 'string' ? new TextEncoder().encode(x) : x; parts.push(bytes); size += bytes.length; };
-    const obj = (body) => { offsets.push(size); add(`${offsets.length} 0 obj\n`); body(); add('\nendobj\n'); };
-    add('%PDF-1.4\n');
-    obj(() => add('<< /Type /Catalog /Pages 2 0 R >>'));
-    obj(() => add('<< /Type /Pages /Kids [3 0 R] /Count 1 >>'));
-    obj(() => add(`<< /Type /Page /Parent 2 0 R /MediaBox [0 0 ${pw} ${ph}] /Resources << /XObject << /Im 4 0 R >> >> /Contents 5 0 R >>`));
-    obj(() => { add(`<< /Type /XObject /Subtype /Image /Width ${w} /Height ${h} /ColorSpace /DeviceRGB /BitsPerComponent 8 /Filter /DCTDecode /Length ${jpeg.length} >>\nstream\n`); add(jpeg); add('\nendstream'); });
-    obj(() => add(`<< /Length ${draw.length} >>\nstream\n${draw}\nendstream`));
-    const xref = size;
-    add(`xref\n0 6\n0000000000 65535 f \n${offsets.map((o) => String(o).padStart(10, '0') + ' 00000 n \n').join('')}trailer\n<< /Size 6 /Root 1 0 R >>\nstartxref\n${xref}\n%%EOF`);
-    return new Blob(parts, { type: 'application/pdf' });
-  }
-
-  async function saveSchedulePdf() {
-    if (!state.schedule.length) return toast('أضف مادة أولًا');
-    try { await document.fonts.ready; } catch (e) { /* لا شيء */ }
-    const logo = await loadLogo();
-    let canvas, url;
-    try {
-      canvas = drawScheduleCanvas(logo);
-      url = canvas.toDataURL('image/jpeg', 0.95);
-    } catch (e) { return toast('تعذّر إنشاء ملف PDF'); }
-    const jpeg = Uint8Array.from(atob(url.split(',')[1]), (c) => c.charCodeAt(0));
-    const a = el('a', { href: URL.createObjectURL(jpegToPdf(jpeg, canvas.width, canvas.height)), download: 'jadwali-schedule.pdf' });
-    document.body.append(a); a.click(); a.remove();
-    setTimeout(() => URL.revokeObjectURL(a.href), 4000);
-    toast('تم حفظ ملف PDF');
-  }
-
   function savePdf() {
     if (!state.schedule.length) return toast('أضف مادة أولًا');
     document.body.classList.add('printing');
@@ -1074,10 +1158,71 @@
     if (!state.schedule.length && !state.sections.length) { resetManualForm(); show('welcome'); return; }
     openModal('مسح الجدول والبدء من جديد', el('p', { text: 'سيتم حذف جميع المواد التي أضفتها والبيانات المرفوعة من هذه الجلسة. لا يمكن التراجع عن ذلك.' }), [
       { label: 'نعم، امسح كل شيء', cls: 'btn-danger', fn: () => {
-        state.pool = []; state.basket = []; state.excluded = []; state.genResult = null; state.genDept = null; state.prefs = { noDays: [], minStart: '', maxEnd: '' }; state.schedule = []; state.sections = []; state.dept = ''; state.browseDept = ''; state.courseCode = ''; state.query = ''; state.fileView = 'upload'; state.notice = '';
+        state.searchMode = 'course'; state.doctor = ''; state.pool = []; state.basket = []; state.excluded = []; state.genResult = null; state.genDept = null; state.prefs = { noDays: [], minStart: '', maxEnd: '' }; state.schedule = []; state.sections = []; state.dept = ''; state.browseDept = ''; state.courseCode = ''; state.query = ''; state.fileView = 'upload'; state.notice = '';
         rebuildIndex();
         try { sessionStorage.removeItem(STORE); } catch (e) { /* لا شيء */ }
         resetManualForm(); setStatus(''); renderAll(); show('welcome'); toast('تم المسح');
+      } },
+      { label: 'إلغاء' },
+    ]);
+  }
+
+  /* ====================== استيراد جدول الطالب من البوابة ====================== */
+  function importPortalText(text, clear) {
+    const recs = JadwaliCore.parsePortalSchedule(text);
+    if (!recs.length) return { error: 'لم أستطع قراءة أي محاضرة. انسخ جدول الطالب من البوابة كاملًا (من عمود «اليوم» حتى «الغرفة») والصقه هنا.' };
+    const lookup = (crn, code) => {
+      const f = state.sections.find((x) => x.crn === crn && (!x.code || x.code.replace(/\s+/g, '').toUpperCase() === code));
+      return f ? Object.assign({}, f, { uid: f.uid || f.id }) : null;
+    };
+    const secs = JadwaliCore.portalToSections(recs, lookup);
+    if (clear) state.schedule = [];
+    const have = new Set(state.schedule.map((s) => s.uid));
+    let added = 0;
+    for (const s of secs) if (!have.has(s.uid)) { state.schedule.push(s); added++; }
+    save();
+    renderAll();
+    return { added, total: secs.length };
+  }
+
+  async function readPortalFile(file) {
+    const name = (file.name || '').toLowerCase();
+    if (/\.xlsx$/.test(name)) {
+      const sheets = await JadwaliXlsx.readXlsx(await file.arrayBuffer());
+      return sheets.map((sh) => sh.rows.map((r) => r.join('\t')).join('\n')).join('\n');
+    }
+    const txt = await file.text();
+    if (/\.html?$|\.xls$/.test(name) || /<table/i.test(txt)) {
+      const doc = new DOMParser().parseFromString(txt, 'text/html');
+      const rows = [...doc.querySelectorAll('tr')].map((tr) => [...tr.children].map((c) => c.textContent.trim()).join('\t'));
+      if (rows.length) return rows.join('\n');
+    }
+    return txt;
+  }
+
+  function openPortalImport() {
+    const ta = el('textarea', { class: 'portal-ta', rows: '9', placeholder: 'الصق هنا جدول الطالب المنسوخ من البوابة…' });
+    const fileIn = el('input', { type: 'file', accept: '.txt,.csv,.html,.htm,.xlsx' });
+    const msg = el('p', { class: 'hint perr' });
+    const clear = el('input', { type: 'checkbox' });
+    fileIn.addEventListener('change', async () => {
+      if (!fileIn.files[0]) return;
+      try { ta.value = await readPortalFile(fileIn.files[0]); } catch (e) { msg.textContent = 'تعذّرت قراءة الملف.'; }
+    });
+    const body = el('div', {}, [
+      el('p', { text: 'افتح «جدول الطالب» في بوابة الجامعة، حدّد الجدول ثم انسخه (Ctrl+C) والصقه هنا. المعالجة كلها داخل متصفحك.' }),
+      ta,
+      el('p', { class: 'hint', text: 'أو اختر ملفًا (txt / csv / html / xlsx):' }),
+      fileIn,
+      el('label', { class: 'chk' }, [clear, el('span', { text: ' مسح جدولي الحالي قبل الاستيراد' })]),
+      msg,
+    ]);
+    const ov = $('modalRoot');
+    openModal('استيراد جدولي من بوابة الجامعة', body, [
+      { label: 'استيراد', cls: 'btn-primary', fn: () => {
+        const r = importPortalText(ta.value, clear.checked);
+        if (r.error) { openPortalImport(); $('modalRoot').querySelector('.perr').textContent = r.error; return; }
+        toast('تم استيراد ' + r.total + ' مواد إلى جدولك');
       } },
       { label: 'إلغاء' },
     ]);
@@ -1098,6 +1243,7 @@
     $('goUpload').addEventListener('click', () => { startFileMode(); renderAll(); });
     $('btnHome').addEventListener('click', () => show('welcome'));
     $('btnReset').addEventListener('click', resetAll);
+    $('btnPortal').addEventListener('click', openPortalImport);
     $('tabManual').addEventListener('click', () => setMethod('manual'));
     $('tabFile').addEventListener('click', () => {
       if (!state.sections.length) state.fileView = 'upload';
@@ -1112,7 +1258,6 @@
     $('btnCopyAll').addEventListener('click', copyAllCrn);
     $('btnPng').addEventListener('click', savePng);
     $('btnPdf').addEventListener('click', savePdf);
-    $('btnSchedulePdf').addEventListener('click', saveSchedulePdf);
 
     const input = $('fileInput');
     input.addEventListener('change', () => { handleFile(input.files[0]); input.value = ''; });
@@ -1136,5 +1281,5 @@
   init();
 
   // للاختبار الآلي فقط
-  window.__jadwali = { state, tryAdd, handleFile };
+  window.__jadwali = { importPortalText, state, tryAdd, handleFile, buildUniPrint };
 })();
